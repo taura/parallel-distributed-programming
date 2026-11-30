@@ -4,6 +4,10 @@
 
 # What's new (in the newest-first order)
 
+* <font color=blue>(Posted: Nov. 30, 2026)</font> 
+  - as announced already, there are no class today
+  - a self-teaching notebook "How to Debug Programs" is released, which I hope will be useful to debug your code. it is also useful to study how AI-generated baseline code works. I encourage you to master these tools in this opportunity
+
 * <font color=blue>(Posted: Nov. 25, 2026)</font> Today's plan
   - Miyabi is under maintenance until 22:00 (no Jupyter notebook today)
   - tell me your github account (see below)
