@@ -4,6 +4,33 @@
 
 # What's new (in the newest-first order)
 
+* <font color=blue>(Posted: Dec. 6, 2026)</font> Program and format for the Dec. 7 session
+  - indicate where you are in the teams spreadsheet (do it before the class begins)
+  - I randomly determine the teams that present in the class and the order they present 
+  - all presenting teams must connect to Zoom (even if you are in the classroom); "leave computer audio" in Zoom, to avoid echo and feedback
+  - for each selected team:
+	- if you are in the classroom, please come to the front 
+	- 10-minute presentation (with Zoom screen sharing)
+	- 5-minute Q&amp;A/discussion 
+  - Q&amp;A/discussion format
+	- ask questions or make comments either by voice in the 5-min Q&amp;A slot or by text on Slack (`#pd-2026-questions-nn` channel for team nn) at any time
+	- _<font color=red>everyone who is not presenting must ask at least one question during the class</font>_ (either by voice or text in Slack)
+		- for the record, _<font color=red>post the same question in Slack even if you ask it by voice</font>_
+	- speakers respond to as many questions as possible during the Q&amp;A slot in voice and respond to remaining questions after the class in Slack
+
+* <font color=blue>(Posted: Dec. 6, 2026)</font> What you should do after Dec. 7's class
+  - **<font color=red>Q&amp;A for projects not presented on Dec. 7</font>**
+    1. I assign each of you who does not present on Dec. 7 one project you must ask a question about
+    1. everyone (whether you present or not) should ask one or more questions about any projects you are interested in
+  - interactions (questions and responses) must happen in Slack
+  - use the "Reply in Thread" button in Slack to respond to a question (and continue discussion if you like), so that multiple questions are not mixed up
+  - in summary, you should
+    1. ask questions
+       - everybody not presenting on Dec. 7 should ask at least _three_ questions (i) one for a presentation, (ii) one for an assigned project, and (iii) additional questions for any projects, by <font color=red>Dec. 12 (Assignment 5)</font>
+       - those who present on Dec. 7 should ask at least one question for any projects, by <font color=red>Dec. 12 (Assignment 5)</font>
+    1. respond to questions
+	   - teams should respond to questions asked by Dec. 12, no later than <font color=red>Dec. 19 (Assignment 6)</font>
+
 * <font color=blue>(Posted: Nov. 30, 2026)</font> 
   - as announced already, there are no class today
   - a self-teaching notebook "How to Debug Programs" is released, which I hope will be useful to debug your code. it is also useful to study how AI-generated baseline code works. I encourage you to master these tools in this opportunity
@@ -80,7 +107,7 @@
 	  - For mixed teams, please discuss among members and decide either way. I wrote "r?" for such teams, mildly suggesting you work in the classroom, because I don't want to prevent anyone who wants to work in the classroom from doing so. In the original grouping I made, I never mixed those who prefer the classroom with those who prefer Zoom. Many of you said you are "flexible (do what other members do)," which I appreciate, so I hope many such teams will end up attending in person.
 	  - It is fine for teams to be split occasionally for good reasons (e.g., a conference trip or international study). I believe we can also use other empty classrooms nearby for group work, for both purely in-person teams and split teams.
 
-* <font color=blue>(Posted: Nov. 09, 2026)</font> Today's plan
+* <font color=blue>(Posted: Nov. 9, 2026)</font> Today's plan
   * [SIMD](slides/simd_arm.pdf)
   * Jupyter `pd07_simd` and `pd09_arm_asm`
   * Tentative grouping out (check 教材 / Course Materials section of [UTOL course page](https://utol.ecc.u-tokyo.ac.jp/lms/course?idnumber=2026_4884_4840-1004_01)); the goal is to make teams
@@ -95,7 +122,7 @@
 	* If you make teams quickly (or your group is already the right size), start discussing the project 
   * Jupyter `pd08_ilp` ?
   
-* <font color=blue>(Posted: Nov. 02, 2026)</font> Today's plan
+* <font color=blue>(Posted: Nov. 2, 2026)</font> Today's plan
   * [CUDA](slides/cuda.pdf)
   * Share [submissions to `pd02_app` (Making YOUR\_APP from scratch)](https://taura.github.io/parallel-distributed-programming/html/student_projects/2026/submissions/)
 	* answer to the survey on this page by 2026/11/07 (Sat) -> Assignment 3
@@ -118,7 +145,7 @@
   * Assignment 1: `pd01_omp`, due Oct 31
   * Assignment 2: `pd02_app`, due Oct 31
 
-* <font color=blue>(Posted: Oct. 05, 2026)</font> Today's plan
+* <font color=blue>(Posted: Oct. 5, 2026)</font> Today's plan
   * See the page [Getting Started with the Course Environment](html/get_started.html) and submit "Assignment 0"
   * [Introduction](slides/intro.pdf)
   * Receive your account during the class
