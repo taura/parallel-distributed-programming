@@ -4,6 +4,9 @@
 
 # What's new (in the newest-first order)
 
+* <font color=blue>(Posted: Dec. 7 2026)</font> 
+  - please send yet another form for deemed export control, which is in UTOL assignment titled: "Please submit yet another form for deemed export control to continue using Miyabi"; sorry for many confusing forms (because one is by me and the other by ITC)
+
 * <font color=blue>(Posted: Dec. 6, 2026)</font> Program and format for the Dec. 7 session
   - indicate where you are in the teams spreadsheet (do it before the class begins)
   - I randomly determine the teams that present in the class and the order they present 
@@ -21,6 +24,7 @@
 * <font color=blue>(Posted: Dec. 6, 2026)</font> What you should do after Dec. 7's class
   - **<font color=red>Q&amp;A for projects not presented on Dec. 7</font>**
     1. I assign each of you who does not present on Dec. 7 one project you must ask a question about
+	   - <font color=red>updated after the class: I fixed some of the broken assignments that assigned one to the same team.</font> now they should be ready
     1. everyone (whether you present or not) should ask one or more questions about any projects you are interested in
   - interactions (questions and responses) must happen in Slack
   - use the "Reply in Thread" button in Slack to respond to a question (and continue discussion if you like), so that multiple questions are not mixed up
