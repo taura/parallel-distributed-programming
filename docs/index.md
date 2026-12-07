@@ -21,6 +21,8 @@
 		- for the record, _<font color=red>post the same question in Slack even if you ask it by voice</font>_
 	- speakers respond to as many questions as possible during the Q&amp;A slot in voice and respond to remaining questions after the class in Slack
 
+<a name="after_dec_7"> </a>
+
 * <font color=blue>(Posted: Dec. 6, 2026)</font> What you should do after Dec. 7's class
   - **<font color=red>Q&amp;A for projects not presented on Dec. 7</font>**
     1. I assign each of you who does not present on Dec. 7 one project you must ask a question about
