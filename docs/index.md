@@ -4,6 +4,12 @@
 
 # What's new (in the newest-first order)
 
+* <font color=blue>(Posted: Dec. 13 2026)</font> Plan for Dec. 14
+  - [ILP](slides/ilp_arm.pdf)
+  - `pd08_ilp`
+  - team discussion (what's next, how to respond to questions, etc.)
+    - final report is about how to parallelize/optimize/analyze the application you chose
+
 * <font color=blue>(Posted: Dec. 7 2026)</font> 
   - please send yet another form for deemed export control, which is in UTOL assignment titled: "Please submit yet another form for deemed export control to continue using Miyabi"; sorry for many confusing forms (because one is by me and the other by ITC)
 
