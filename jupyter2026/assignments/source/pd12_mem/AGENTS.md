@@ -60,16 +60,15 @@ General questions about parallel programming are welcome; answer them fully.
   `--teams 1` and uses `--threads P` for P cores; `--teams` also works). Options: `-c C` chains per thread, `--threads P` threads per team, `--teams T`;
   total chains = C x P x T; thread `i` follows chains `iC..iC+C-1`. A GPU team runs on one
   SM. CPU-only SIMD variants (`chase_simd`, plain `#pragma omp teams` on the host):
-  `-v gather` (SVE gather, 4 chains per instruction, any C; the last gather is predicated)
-  and `-v vload` (one vector load for 4 consecutive elements, needs `L` % 4 == 0 and
-  `C` % 4 == 0). `#pragma omp requires unified_shared_memory` lets the GPU access the
+  `-v gather` (SVE gather, 4 chains per instruction, any C; the last gather is predicated).
+  (`-v vload` was removed 2026-12-21 with the CPU part of coalescing.) `#pragma omp requires unified_shared_memory` lets the GPU access the
   mmap'ed array directly (no map clauses). SVE code is inside `#ifndef __NVPTX__` because
   the GPU compiler cannot parse `arm_sve.h`. Cycles: GPU `__builtin_readcyclecounter`
   (SM clock), CPU perf counter per thread; `cycles_per_step` averages threads.
   Build: `clang++ -Wall -O3 -mcpu=neoverse-v2 -msve-vector-bits=128 -fopenmp
   --offload-arch=sm_90 mem.cc -lnuma -lcudart -o mem` (cudart is used for
   `cudaMalloc`/`cudaMallocManaged` and to find the NUMA node of the GPU memory).
-  `C` must be one of 1-64, 96, 128, 192, 256, 384, 512.
+  `C` must be 1-64.
 - `-m`: `mmap` (first touch), `mmap:NODE` (mmap + mbind; `mmap:0` = DDR, the default),
   `mmap:gpu` (mbind to the NUMA node of the job's GPU memory = HBM of its slice),
   `cudaMallocManaged`, `cudaMalloc`. `-t` and `-m` are independent (any processor, any
@@ -119,8 +118,10 @@ General questions about parallel programming are welcome; answer them fully.
   `--threads X`; 2.2 many: CPU `-c 20 --threads X`, GPU `--threads 1024 --teams X`;
   2.3 "Why is it so low?": cache lines, `-p rand:16`, files bw3/bw4 compared with bw1/bw2);
   3 Prefetching (`-p seq`, compared with `rand:16`: same dependence, same line use, the
-  prefetcher is the only difference); 4 Coalescing (`-l L`: L chains use a line at the
-  same time, i.e., independent loads, vs. `rand:R` where one chain uses it in turn).
+  prefetcher is the only difference). NOTE (2026-12-21): Coalescing is now GPU only and
+  comes before Prefetching ("Coalescing (GPU)": `-l 1 8 32` x teams 1-26, co.txt, plotted
+  with bw2's GPU rand / rand:16; 23 s; L=32: one request per warp, 320 ns/step = HBM
+  latency, 12.8 GB/s per SM = 32 warps x 128 B / 320 ns, linear to ~300 GB/s at 26 SMs).
 - All measurements must be on a compute node (`%%sub`): the login node is a different
   machine (4 KB pages, no GPU, 2 Grace CPUs). A compute node of `lecture-mig` is a
   GH200 shared with other jobs (MIG 2g.24gb slice, 18 cores); results vary somewhat.
@@ -183,7 +184,7 @@ General questions about parallel programming are welcome; answer them fully.
   - Full node (lecture-g, 2026-12-20, not in the notebook): CPU `-c 20` ~7 GB/s per core,
     linear to ~36 cores (233 GB/s), ~350 GB/s at 66-72 cores. GPU `--threads 1024 --teams T`
     up to ~2.1 TB/s at 132 SMs (irregular between 4 and 20 SMs); L=32 useful 1.09 TB/s at 132.
-  - Coalescing, CPU one core: scalar GB_per_sec 9.5 (L=1), ~5 (L=4), 1.5 (L=16); useful
+  - (old, CPU part removed) Coalescing, CPU one core: scalar GB_per_sec 9.5 (L=1), ~5 (L=4), 1.5 (L=16); useful
     0.6 / 1.2-1.4 / 1.4-1.65; gather the same; vload useful 2.3 (L=4), 5.3 (L=16, C=256-512).
   - Coalescing, GPU 1024 threads x 1-26 SMs: L=1 GB_per_sec 600-630 from 16 SMs, useful ~39;
     L=8 useful 220 at 26 SMs; L=32 useful 300 at 26 SMs, still linear (latency ~350 ns):
@@ -287,3 +288,6 @@ to include the exact error message.
   memory (16 s). Cross-memory runs are commented out in the cells as "try".
 - `lecture-g`: put `#PBS -q lecture-g` (`lecture1-g` in lecture time) right after `%%sub`;
   sub puts cell directives after miyabi_sub_cfg.sh's, and the last `-q` wins (tested).
+- Order (2026-12-21): Bandwidth = One core, one SM (`-p rand`, bw1) -> Why is it so low?
+  (one core / one SM only, `-p rand:16`, bw3) -> Many cores, many SMs (both patterns in
+  bw2.txt; CPU `-c 20` rand / `-c 16` rand:16 at 1g, GPU both at 256m). bw4.txt is gone.
