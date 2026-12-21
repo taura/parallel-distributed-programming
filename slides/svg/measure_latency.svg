@@ -6,7 +6,7 @@
    height="115.53669mm"
    id="svg2"
    version="1.1"
-   inkscape:version="1.2.2 (b0a8486541, 2022-12-01)"
+   inkscape:version="1.4.4 (dcaf3e7d9e, 2026-05-05)"
    sodipodi:docname="measure_latency.svg"
    xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
    xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"
@@ -1367,16 +1367,16 @@
      inkscape:pageshadow="2"
      inkscape:zoom="0.7"
      inkscape:cx="567.85714"
-     inkscape:cy="209.28571"
+     inkscape:cy="210"
      inkscape:document-units="px"
      inkscape:current-layer="layer1"
      showgrid="true"
      showguides="false"
      inkscape:snap-global="true"
-     inkscape:window-width="1495"
+     inkscape:window-width="1982"
      inkscape:window-height="951"
-     inkscape:window-x="26"
-     inkscape:window-y="23"
+     inkscape:window-x="0"
+     inkscape:window-y="0"
      inkscape:window-maximized="0"
      inkscape:showpageshadow="2"
      inkscape:pagecheckerboard="0"
@@ -1387,7 +1387,8 @@
        originx="-0.9140625"
        originy="54.122192"
        spacingx="1"
-       spacingy="1" />
+       spacingy="1"
+       units="px" />
   </sodipodi:namedview>
   <metadata
      id="metadata7">
@@ -1517,27 +1518,6 @@
        height="120"
        x="1240"
        y="132.36218" />
-    <text
-       xml:space="preserve"
-       style="font-style:normal;font-weight:normal;line-height:0%;font-family:sans-serif;letter-spacing:0px;word-spacing:0px;fill:#000000;fill-opacity:1;stroke:none"
-       x="0"
-       y="332.36218"
-       id="text3971"><tspan
-         sodipodi:role="line"
-         x="0"
-         y="332.36218"
-         style="font-size:24px;line-height:1.25;font-family:'Times New Roman';-inkscape-font-specification:'Times New Roman'"
-         id="tspan3979">cache line size</tspan></text>
-    <path
-       style="fill:none;stroke:#000000;stroke-width:1px;stroke-linecap:butt;stroke-linejoin:miter;stroke-opacity:1"
-       d="m 40,252.36218 v 60"
-       id="path3975"
-       inkscape:connector-curvature="0" />
-    <path
-       inkscape:connector-curvature="0"
-       id="path3977"
-       d="m 120,252.36218 v 60"
-       style="fill:none;stroke:#000000;stroke-width:1px;stroke-linecap:butt;stroke-linejoin:miter;stroke-opacity:1" />
     <path
        style="fill:none;stroke:#0000ff;stroke-width:3;stroke-linecap:butt;stroke-linejoin:miter;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1;marker-end:url(#Arrow1Mend)"
        d="m 80,152.36218 c 0,0 179.54167,-92.500533 300,-99.999997 120.45833,-7.499464 400,79.999997 400,79.999997"
@@ -1589,7 +1569,7 @@
          y="379.50504"
          x="718.7207"
          id="tspan4371"
-         sodipodi:role="line">$N$ elements</tspan></text>
+         sodipodi:role="line">N elements</tspan></text>
     <path
        style="fill:none;stroke:#000000;stroke-width:0.947105px;stroke-linecap:butt;stroke-linejoin:miter;stroke-opacity:1;marker-end:url(#Arrow1Lend)"
        d="M 378.59788,372.36218 H 39.973553"

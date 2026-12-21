@@ -4,6 +4,10 @@
 
 # What's new (in the newest-first order)
 
+* <font color=blue>(Posted: Dec. 21 2026)</font> Plan for Dec. 21
+  - [memory](slides/memory.pdf)
+  - `pd12_mem` and team discussion
+
 * <font color=blue>(Posted: Dec. 13 2026)</font> Plan for Dec. 14
   - [ILP](slides/ilp_arm.pdf)
   - `pd08_ilp`
