@@ -1,9 +1,9 @@
-/*** com VER 1 : baseline (mm_basic.cc) */
-/*** com VER 2 : SIMD (mm_simd.cc) */
-/*** com VER 3 : SIMD + bM rows of C at a time (mm_ilp.cc) */
-/*** com VER 4 : SIMD + bM x bN block of C at a time (mm_block.cc) */
-/*** com VER 5 : VER 4 + load four elements of A at once (mm_fast.cc) */
-#include "mm.h"
+/*** com VER 1 : baseline (mm_basic_cxx.cc) */
+/*** com VER 2 : SIMD (mm_simd_cxx.cc) */
+/*** com VER 3 : SIMD + bM rows of C at a time (mm_ilp_cxx.cc) */
+/*** com VER 4 : SIMD + bM x bN block of C at a time (mm_block_cxx.cc) */
+/*** com VER 5 : VER 4 + load four elements of A at once (mm_fast_cxx.cc) */
+#include "mm_cxx.h"
 
 /* C += A * B
    A : M x K, B : K x N, C : M x N */

@@ -12,9 +12,9 @@ Enter your name and student ID.
 # Introduction
 
 * in the previous notebook, we saw that a single core of Grace can execute up to four SIMD FMA instructions (16 FMAs on floats) per cycle, but only when it is given enough _independent_ instructions
-* in this notebook, you apply SIMD and ILP to two real problems
-  1. a matrix multiply, where the goal is to approach the peak performance (16 FMAs per cycle)
-  1. a binary search over many values, where the goal is to make the code SIMD-friendly without making it ugly, and then to run many searches at the same time to hide latencies
+* in this notebook, you apply them to a real problem, a matrix multiply, on two processors
+  1. a single core of Grace (CPU), where the goal is to approach its peak performance (16 FMAs per cycle)
+  1. a single SM of H100 (GPU), where the goal is to approach its peak performance (128 FMAs per cycle)
 * both are done step by step; in each step, you modify the code of the previous step and measure how much faster it gets
 
 # How to work on this notebook
@@ -28,7 +28,7 @@ Enter your name and student ID.
 # Jupyter AI
 
 * you can ask Jupyter AI when you need help
-* open [pd11_simd_ilp_problem.chat](pd11_simd_ilp_problem.chat) in this folder
+* open [pd11_mm.chat](pd11_mm.chat) in this folder
 * choose `OpenCode` in Persona Chooser
 * you can try several models, but `LiteLLM (taulec)/GPT-5.3 Codex (UTokyo Azure)` is recommended for now
 * it is instructed to help you but not to give you answers to exercise problems directly; do not try to circumvent it
@@ -42,7 +42,7 @@ Enter your name and student ID.
 module purge && module load nvidia/25.9 && PATH=/work/gt81/share/env/llvm/bin:$PATH
 <!--- end code --->
 
-# Part 1: Matrix multiply
+# Matrix multiply
 
 * we compute $C \mathrel{+}= A B$, where
   * $A$ : an $M \times K$ matrix
@@ -52,30 +52,32 @@ module purge && module load nvidia/25.9 && PATH=/work/gt81/share/env/llvm/bin:$P
 * this way, we can focus on SIMD and ILP, without worrying about the cost of memory accesses, which becomes important for larger matrices (the topic of a later lecture)
 * the peak performance of a Grace core is 16 FMAs on floats per cycle (four SIMD FMA instructions on four floats each); let's see how close to it we can get
 
+# CPU
+
 ## The program
 
-* `mm.h` defines the matrix type; `A(i,j)` is the element at row `i` and column `j`, and `A.V(i,j)` is the vector of four elements `A(i,j)`, ..., `A(i,j+3)`, of type `floatv`, the vector type we used in the previous notebook
+* `mm_cxx.h` defines the matrix type; `A(i,j)` is the element at row `i` and column `j`, and `A.V(i,j)` is the vector of four elements `A(i,j)`, ..., `A(i,j+3)`, of type `floatv`, the vector type we used in the previous notebook
 
 <!--- code w kernel=python --->
-%%writefile mm.h
-<!--- exec-include ./mk_version.py nb/source/pd11_simd_ilp_problem/include/mm.h --->
+%%writefile mm_cxx.h
+<!--- exec-include ./mk_version.py -D GPU=0 nb/source/pd11_mm/include/mm.h --->
 <!--- end code --->
 
-* `mm_main.cc` makes the matrices, calls `gemm(A, B, C)` many times, and shows the performance (FMAs per cycle) and whether the result is correct; you do not have to read it
+* `mm_main_cxx.cc` makes the matrices, calls `gemm(A, B, C)` many times, and shows the performance (FMAs per cycle) and whether the result is correct; you do not have to read it
 
 <!--- code w kernel=python --->
-%%writefile mm_main.cc
-<!--- exec-include ./mk_version.py nb/source/pd11_simd_ilp_problem/include/mm_main.cc --->
+%%writefile mm_main_cxx.cc
+<!--- exec-include ./mk_version.py -D GPU=0 nb/source/pd11_mm/include/mm_main.cc --->
 <!--- end code --->
 
-## Step 1: The baseline
+## Step 1: The textbook code
 
 * this is the textbook matrix multiply
 * the innermost loop computes the dot product of row `i` of $A$ and column `j` of $B$ in a variable `c`
 
 <!--- code w kernel=python --->
-%%writefile mm_basic.cc
-<!--- exec-include ./mk_version.py -D VER=1 nb/source/pd11_simd_ilp_problem/include/mm.cc --->
+%%writefile mm_basic_cxx.cc
+<!--- exec-include ./mk_version.py -D VER=1 nb/source/pd11_mm/include/mm.cc --->
 <!--- end code --->
 
 * compile it
@@ -84,14 +86,14 @@ module purge && module load nvidia/25.9 && PATH=/work/gt81/share/env/llvm/bin:$P
 <!--- code w kernel=python points=1 --->
 %%bash
 module purge && module load nvidia/25.9 && PATH=/work/gt81/share/env/llvm/bin:$PATH
-clang++ -Wall -O3 -mcpu=neoverse-v2 -fno-vectorize mm_basic.cc mm_main.cc -o mm_basic
+clang++ -Wall -O3 -mcpu=neoverse-v2 -fno-vectorize mm_basic_cxx.cc mm_main_cxx.cc -o mm_basic_cxx
 <!--- end code --->
 
 * and run it; the first three parameters are $M$, $N$, and $K$ (all optional)
 
 <!--- code w kernel=python points=1 --->
 %%bash
-./mm_basic
+./mm_basic_cxx
 <!--- end code --->
 
 * the program first performs `C += A * B` once and checks some elements of the result; make sure it says `OK` (the relative errors are not exactly zero, because the order of additions differs from that of the checking code)
@@ -100,13 +102,13 @@ clang++ -Wall -O3 -mcpu=neoverse-v2 -fno-vectorize mm_basic.cc mm_main.cc -o mm_
 <!--- code w kernel=python points=1 --->
 %%bash
 module purge && module load nvidia/25.9 && PATH=/work/gt81/share/env/llvm/bin:$PATH
-clang++ -Wall -O3 -mcpu=neoverse-v2 -fno-vectorize -S mm_basic.cc
-cat mm_basic.s
+clang++ -Wall -O3 -mcpu=neoverse-v2 -fno-vectorize -S mm_basic_cxx.cc
+cat mm_basic_cxx.s
 <!--- end code --->
 
 <!--- code w kernel=python --->
 import vis_asm
-vis_asm.vis_asm_file("mm_basic.s")
+vis_asm.vis_asm_file("mm_basic_cxx.s")
 <!--- end code --->
 
 #*P Explain the performance of the baseline
@@ -116,12 +118,12 @@ vis_asm.vis_asm_file("mm_basic.s")
 * hints:
   * which instructions form a chain of dependencies in the innermost loop?
   * the latency of an FMA instruction was 4 cycles in the previous notebook, but there, the chain went through the _multiplicand_ (`x = a * x + b`); here the chain goes through the _addend_ (`c = A(i,k) * B(k,j) + c`); recall what llvm-mca said about the latency of passing a result to the addend of the next FMA
-  * to see the latency of the innermost loop alone, run it with $M = N = 1$ and a large $K$ (e.g., `./mm_basic 1 1 8192`), so that the program does almost nothing other than the innermost loop
+  * to see the latency of the innermost loop alone, run it with $M = N = 1$ and a large $K$ (e.g., `./mm_basic_cxx 1 1 8192`), so that the program does almost nothing other than the innermost loop
   * with the default sizes, the result is slightly better than what the latency suggests; why could that be?
 
 <!--- code w kernel=python points=1 --->
 %%bash
-./mm_basic 1 1 8192
+./mm_basic_cxx 1 1 8192
 <!--- end code --->
 
 <!--- md w points=1 --->
@@ -129,7 +131,7 @@ vis_asm.vis_asm_file("mm_basic.s")
 
 * the chain of dependencies :
 * the expected cycles per iteration :
-* the measured cycles per iteration (`./mm_basic 1 1 8192`) :
+* the measured cycles per iteration (`./mm_basic_cxx 1 1 8192`) :
 * why the default sizes are slightly faster :
 
 <!--- end md --->
@@ -138,10 +140,15 @@ vis_asm.vis_asm_file("mm_basic.s")
 _<font color="green">Example answer:</font>_
 
 * the innermost loop is a chain of `fmadd s0, ..., s0` (`c = A(i,k) * B(k,j) + c`), in which each `fmadd` needs `c` computed by the previous one
-* passing a result to the addend of the next FMA takes 2 cycles (not 4) on Neoverse V2, so an iteration takes 2 cycles, i.e., 0.5 FMAs/cycle; `./mm_basic 1 1 8192` shows almost exactly 0.5
+* passing a result to the addend of the next FMA takes 2 cycles (not 4) on Neoverse V2, so an iteration takes 2 cycles, i.e., 0.5 FMAs/cycle; `./mm_basic_cxx 1 1 8192` shows almost exactly 0.5
 * with the default sizes, the processor starts the next innermost loop (the next `j`, which is independent) before the current one finishes, so the chains of two consecutive loops overlap a little
 
 <!--- end md --->
+
+## The goal and how to get there
+
+- peak performance is 16 FMAs, or more precisely 4 SIMD FMAs/cycle
+- the basic strategy is apply SIMD (to get 4x speedup or get 0.5 SIMD FMAs/cycle) and get another 8x speedup by ILP
 
 ## Step 2: SIMD
 
@@ -156,28 +163,28 @@ _<font color="green">Example answer:</font>_
 * `A.V(i,j)` (and `B.V(i,j)`, `C.V(i,j)`) gives you a vector of four consecutive elements in a row; an arithmetic between a scalar and a vector (e.g., `A(i,k) * B.V(k,j)`) operates on each element of the vector
 
 <!--- code w kernel=python points=1 --->
-%%writefile mm_simd.cc
-<!--- exec-include ./mk_version.py -D VER=1 nb/source/pd11_simd_ilp_problem/include/mm.cc --->
+%%writefile mm_simd_cxx.cc
+<!--- exec-include ./mk_version.py -D VER=1 nb/source/pd11_mm/include/mm.cc --->
 <!--- end code --->
 
 <!--- md label=ans --->
 _<font color="green">Example answer:</font>_
 <!--- end md --->
 <!--- code w kernel=python label=ans --->
-%%writefile mm_simd.cc
-<!--- exec-include ./mk_version.py -D VER=2 nb/source/pd11_simd_ilp_problem/include/mm.cc --->
+%%writefile mm_simd_cxx.cc
+<!--- exec-include ./mk_version.py -D VER=2 nb/source/pd11_mm/include/mm.cc --->
 <!--- end code --->
 
 <!--- code w kernel=python points=1 --->
 %%bash
 module purge && module load nvidia/25.9 && PATH=/work/gt81/share/env/llvm/bin:$PATH
-clang++ -Wall -O3 -mcpu=neoverse-v2 mm_simd.cc mm_main.cc -o mm_simd
+clang++ -Wall -O3 -mcpu=neoverse-v2 mm_simd_cxx.cc mm_main_cxx.cc -o mm_simd_cxx
 <!--- end code --->
 
 <!--- code w kernel=python points=1 --->
 %%bash
-./mm_simd
-./mm_simd 1 4 8192
+./mm_simd_cxx
+./mm_simd_cxx 1 4 8192
 <!--- end code --->
 
 * make sure the result is `OK`
@@ -186,20 +193,20 @@ clang++ -Wall -O3 -mcpu=neoverse-v2 mm_simd.cc mm_main.cc -o mm_simd
 <!--- code w kernel=python points=1 --->
 %%bash
 module purge && module load nvidia/25.9 && PATH=/work/gt81/share/env/llvm/bin:$PATH
-clang++ -Wall -O3 -mcpu=neoverse-v2 -S mm_simd.cc
-cat mm_simd.s
+clang++ -Wall -O3 -mcpu=neoverse-v2 -S mm_simd_cxx.cc
+cat mm_simd_cxx.s
 <!--- end code --->
 
 <!--- code w kernel=python --->
 import vis_asm
-vis_asm.vis_asm_file("mm_simd.s")
+vis_asm.vis_asm_file("mm_simd_cxx.s")
 <!--- end code --->
 
 * note that `c += A(i,k) * B.V(k,j)` (accumulating into `c`) is exactly what NEON `fmla` does (it overwrites the addend), so the extra `mov` we saw in the previous notebook is not necessary here
 
 #*P Compare SIMD with the baseline
 
-* <font color="green">compare the cycles per iteration of the innermost loop and the FMAs/cycle of `./mm_simd 1 4 8192` with those of `./mm_basic 1 1 8192`, and explain the result</font>
+* <font color="green">compare the cycles per iteration of the innermost loop and the FMAs/cycle of `./mm_simd_cxx 1 4 8192` with those of `./mm_basic_cxx 1 1 8192`, and explain the result</font>
 
 <!--- md w points=1 --->
 <font color="green">WRITE YOUR ANSWER HERE (double click on the cell to edit)</font>
@@ -218,7 +225,7 @@ _<font color="green">Example answer:</font>_
 
 <!--- end md --->
 
-## Step 3: Update several vectors of $C$ at a time
+## Step 3: Increase ILP by updating several vectors of $C$ at a time
 
 * the innermost loop is still limited by the latency of a chain of FMAs (2 cycles per `fmla`), whereas the processor can execute four `fmla`s every cycle
 * to keep the four SIMD units busy, we need at least 2 $\times$ 4 = 8 independent `fmla`s in flight
@@ -243,30 +250,30 @@ for (i = 0; i < M; i += bM)
 * <font color="green">modify the code below (now the same as the baseline; you may start from your SIMD version instead) so that the innermost loop updates a `bM` $\times$ `bN` block of $C$; try several choices of `bM` and `bN` with `bM` $\times$ `bN` $\geq$ 8 (e.g., 16 $\times$ 1, 8 $\times$ 2, 4 $\times$ 4, 2 $\times$ 8)</font>
 * keep the block in a local array (e.g., `floatv c[bM][bN];`) and make `bM` and `bN` constants (e.g., `const idx_t bM = 8;`), so that the compiler can fully unroll the loops over `di` and `dj` and keep the block in registers
 * the block and the vectors of $B$ must fit in the 32 vector registers (`bM` $\times$ `bN` $+$ `bN` $+$ a few $\leq$ 32)
-* you may assume $M$ is a multiple of `bM` and $N$ a multiple of `bN * L`; change the matrix sizes given to `./mm_ilp` accordingly if necessary
+* you may assume $M$ is a multiple of `bM` and $N$ a multiple of `bN * L`; change the matrix sizes given to `./mm_ilp_cxx` accordingly if necessary
 
 <!--- code w kernel=python points=1 --->
-%%writefile mm_ilp.cc
-<!--- exec-include ./mk_version.py -D VER=1 nb/source/pd11_simd_ilp_problem/include/mm.cc --->
+%%writefile mm_ilp_cxx.cc
+<!--- exec-include ./mk_version.py -D VER=1 nb/source/pd11_mm/include/mm.cc --->
 <!--- end code --->
 
 <!--- md label=ans --->
 _<font color="green">Example answer:</font>_
 <!--- end md --->
 <!--- code w kernel=python label=ans --->
-%%writefile mm_ilp.cc
-<!--- exec-include ./mk_version.py -D VER=4 nb/source/pd11_simd_ilp_problem/include/mm.cc --->
+%%writefile mm_ilp_cxx.cc
+<!--- exec-include ./mk_version.py -D VER=4 nb/source/pd11_mm/include/mm.cc --->
 <!--- end code --->
 
 <!--- code w kernel=python points=1 --->
 %%bash
 module purge && module load nvidia/25.9 && PATH=/work/gt81/share/env/llvm/bin:$PATH
-clang++ -Wall -O3 -mcpu=neoverse-v2 mm_ilp.cc mm_main.cc -o mm_ilp
+clang++ -Wall -O3 -mcpu=neoverse-v2 mm_ilp_cxx.cc mm_main_cxx.cc -o mm_ilp_cxx
 <!--- end code --->
 
 <!--- code w kernel=python points=1 --->
 %%bash
-./mm_ilp
+./mm_ilp_cxx
 <!--- end code --->
 
 <font color="green">write the FMAs/cycle you obtained for each choice of `bM` and `bN`</font>
@@ -295,22 +302,22 @@ clang++ -Wall -O3 -mcpu=neoverse-v2 mm_ilp.cc mm_main.cc -o mm_ilp
 <!--- code w kernel=python points=1 --->
 %%bash
 module purge && module load nvidia/25.9 && PATH=/work/gt81/share/env/llvm/bin:$PATH
-clang++ -Wall -O3 -mcpu=neoverse-v2 -S mm_ilp.cc
-cat mm_ilp.s
+clang++ -Wall -O3 -mcpu=neoverse-v2 -S mm_ilp_cxx.cc
+cat mm_ilp_cxx.s
 <!--- end code --->
 
 <!--- code w kernel=python --->
 import vis_asm
-vis_asm.vis_asm_file("mm_ilp.s")
+vis_asm.vis_asm_file("mm_ilp_cxx.s")
 <!--- end code --->
 
-<font color="green">copy the innermost loop of `mm_ilp.s` (from its label like `.LBB0_7:` to the branch back to it, like `b.ne .LBB0_7`) into the cell below, replacing the line `... paste ... here ...`, and run llvm-mca on it</font>
+<font color="green">copy the innermost loop of `mm_ilp_cxx.s` (from its label like `.LBB0_7:` to the branch back to it, like `b.ne .LBB0_7`) into the cell below, replacing the line `... paste ... here ...`, and run llvm-mca on it</font>
 
 <!--- code w kernel=python points=1 --->
-%%writefile mm_ilp_loop.s
+%%writefile mm_ilp_cxx_loop.s
 // LLVM-MCA-BEGIN
 
-  ... paste the innermost loop of mm_ilp.s here ...
+  ... paste the innermost loop of mm_ilp_cxx.s here ...
 
 // LLVM-MCA-END
 <!--- end code --->
@@ -318,7 +325,7 @@ vis_asm.vis_asm_file("mm_ilp.s")
 <!--- code w kernel=python points=1 --->
 %%bash
 module purge && module load nvidia/25.9 && PATH=/work/gt81/share/env/llvm/bin:$PATH
-llvm-mca -mcpu=neoverse-v2 -iterations=100 mm_ilp_loop.s
+llvm-mca -mcpu=neoverse-v2 -iterations=100 mm_ilp_cxx_loop.s
 <!--- end code --->
 
 * how to read the output
@@ -356,7 +363,7 @@ _<font color="green">Example answer:</font>_
 
 <!--- end md --->
 
-## Step 5: Challenge
+## Step 4: Challenge
 
 #*P Approach the peak
 
@@ -365,41 +372,41 @@ _<font color="green">Example answer:</font>_
 * you may assume convenient matrix sizes (state your assumptions in the code with `assert`)
 
 <!--- code w kernel=python points=1 --->
-%%writefile mm_fast.cc
-<!--- exec-include ./mk_version.py -D VER=1 nb/source/pd11_simd_ilp_problem/include/mm.cc --->
+%%writefile mm_fast_cxx.cc
+<!--- exec-include ./mk_version.py -D VER=1 nb/source/pd11_mm/include/mm.cc --->
 <!--- end code --->
 
 <!--- md label=ans --->
 _<font color="green">Example answer:</font>_ (load four elements of a row of $A$ with a single vector load and use each of them with `fmla ..., v.s[dk]`; about 15 FMAs/cycle)
 <!--- end md --->
 <!--- code w kernel=python label=ans --->
-%%writefile mm_fast.cc
-<!--- exec-include ./mk_version.py -D VER=5 nb/source/pd11_simd_ilp_problem/include/mm.cc --->
+%%writefile mm_fast_cxx.cc
+<!--- exec-include ./mk_version.py -D VER=5 nb/source/pd11_mm/include/mm.cc --->
 <!--- end code --->
 
 <!--- code w kernel=python points=1 --->
 %%bash
 module purge && module load nvidia/25.9 && PATH=/work/gt81/share/env/llvm/bin:$PATH
-clang++ -Wall -O3 -mcpu=neoverse-v2 mm_fast.cc mm_main.cc -o mm_fast
+clang++ -Wall -O3 -mcpu=neoverse-v2 mm_fast_cxx.cc mm_main_cxx.cc -o mm_fast_cxx
 <!--- end code --->
 
 <!--- code w kernel=python points=1 --->
 %%bash
-./mm_fast
+./mm_fast_cxx
 <!--- end code --->
 
 <!--- code w kernel=python points=1 --->
 %%bash
 module purge && module load nvidia/25.9 && PATH=/work/gt81/share/env/llvm/bin:$PATH
-clang++ -Wall -O3 -mcpu=neoverse-v2 -S mm_fast.cc
-cat mm_fast.s
+clang++ -Wall -O3 -mcpu=neoverse-v2 -S mm_fast_cxx.cc
+cat mm_fast_cxx.s
 <!--- end code --->
 
 <!--- code w kernel=python points=1 --->
-%%writefile mm_fast_loop.s
+%%writefile mm_fast_cxx_loop.s
 // LLVM-MCA-BEGIN
 
-  ... paste the innermost loop of mm_fast.s here ...
+  ... paste the innermost loop of mm_fast_cxx.s here ...
 
 // LLVM-MCA-END
 <!--- end code --->
@@ -407,7 +414,7 @@ cat mm_fast.s
 <!--- code w kernel=python points=1 --->
 %%bash
 module purge && module load nvidia/25.9 && PATH=/work/gt81/share/env/llvm/bin:$PATH
-llvm-mca -mcpu=neoverse-v2 -iterations=100 mm_fast_loop.s
+llvm-mca -mcpu=neoverse-v2 -iterations=100 mm_fast_cxx_loop.s
 <!--- end code --->
 
 <!--- md w points=1 --->
@@ -434,261 +441,379 @@ llvm-mca -mcpu=neoverse-v2 -iterations=100 mm_fast_loop.s
 
 <!--- end md --->
 
-## Notes on large matrices
+# GPU (CUDA)
 
-* run your fastest version for larger matrices (e.g., `./mm_fast 512 512 512`) and see how the performance changes
-* the performance drops when the matrices no longer fit in the cache; the remedy (dividing the matrices into blocks that fit in the cache) will be covered in a later lecture
+* now let's do the same on the GPU (an H100 of Grace Hopper), with CUDA
+* to keep the story parallel to the CPU part, we focus on what a _single SM_ (streaming multiprocessor) can do; all the kernels below are launched with a single thread block, which runs on a single SM
+* make sure you execute the following cell before executing `%%sub` cells, which run commands on a GPU node
 
-# Part 2: Binary search
-
-* binary search finds a value in a sorted array in $O(\log n)$ steps
-* each step depends on the previous one, so a single search is inherently sequential; there is no way to vectorize (or parallelize) it
-* but when we search for _many_ values, the searches are independent of each other, so we naturally wish to execute them with SIMD instructions, and to execute several of them at the same time (ILP)
-* it is a hard case for vectorization: the loop of a search has a data-dependent number of iterations and a data-dependent branch, and accesses non-contiguous elements; the compiler does not vectorize it
-* the goal of this part is to vectorize it by hand, without making the code ugly
+<!--- code w kernel=python --->
+%load_ext miyabi
+<!--- end code --->
 
 ## The program
 
-* `bs.h` defines
-  * `intv` : a vector of four ints, and `V(x[i])` : the vector of four ints `x[i]`, ..., `x[i+3]` (similar to `floatv` and `A.V(i,j)` in Part 1)
-  * `gather(a, i)` : `a[i]` for an int `i`, and `{a[i[0]], a[i[1]], a[i[2]], a[i[3]]}` for a vector `i` (`intv`); the latter loads four elements at arbitrary positions with a single SVE instruction (a _gather_)
-  * `binsearch_many(a, n, x, p, m)` : the function you work on; for each `x[i]` (`0` $\leq$ `i` $<$ `m`), it finds `p[i]` such that `a[p[i]]` $\leq$ `x[i]` $<$ `a[p[i]+1]` in the sorted array `a[0:n]` (`a[-1]` is considered smaller and `a[n]` larger than any value, so `p[i]` is in $[-1, n)$)
+* `mm_cuda.h` defines the same matrix type as `mm_cxx.h`, except that `A(i,j)` can be used both on the CPU and on the GPU (`__host__ __device__`); there is no vector type
+* the elements are allocated with an ordinary `malloc`; on Grace Hopper, the GPU can directly access memory allocated by `malloc`, so we can pass matrices to a kernel and access their elements without copying them
 
 <!--- code w kernel=python --->
-%%writefile bs.h
-<!--- exec-include ./mk_version.py nb/source/pd11_simd_ilp_problem/include/bs.h --->
+%%writefile mm_cuda.h
+<!--- exec-include ./mk_version.py -D GPU=1 nb/source/pd11_mm/include/mm.h --->
 <!--- end code --->
 
-* `bs_main.cc` makes a sorted array of `n` random ints and `m` random values to search for, calls `binsearch_many`, and shows the time (cycles and nanoseconds per search) and whether the results are correct; you do not have to read it
+* `mm_main_cuda.cu` is the same as `mm_main_cxx.cc`, except that
+  * `gemm(A, B, C)` is a host function that launches a kernel; `mm_main_cuda.cu` waits for the kernel to finish
+  * it reports the performance in FMAs per _GPU_ cycle (more precisely, cycles of an SM), obtained by the elapsed time $\times$ the GPU clock frequency (the clock frequency is measured right after the measurement)
+  * the default number of FMAs (the fourth parameter) is $10^8$ instead of $10^9$, as some versions are very slow
 
 <!--- code w kernel=python --->
-%%writefile bs_main.cc
-<!--- exec-include ./mk_version.py nb/source/pd11_simd_ilp_problem/include/bs_main.cc --->
+%%writefile mm_main_cuda.cu
+<!--- exec-include ./mk_version.py -D GPU=1 nb/source/pd11_mm/include/mm_main.cc --->
 <!--- end code --->
 
-## Step 1: The textbook binary search
+## Step 1: The textbook code
+
+* the same textbook code as the CPU baseline, executed by a single CUDA thread (`<<<1,1>>>`)
 
 <!--- code w kernel=python --->
-%%writefile bs_basic.cc
-<!--- exec-include ./mk_version.py -D VER=1 nb/source/pd11_simd_ilp_problem/include/bs.cc --->
-<!--- end code --->
-
-* compile it; `-msve-vector-bits=128` is necessary for `gather` in `bs.h` (for the same reason as `svfloat32_t` in the previous notebook)
-
-<!--- code w kernel=python points=1 --->
-%%bash
-module purge && module load nvidia/25.9 && PATH=/work/gt81/share/env/llvm/bin:$PATH
-clang++ -Wall -O3 -mcpu=neoverse-v2 -msve-vector-bits=128 bs_basic.cc bs_main.cc -o bs_basic
-<!--- end code --->
-
-* and run it; the first two parameters are `n` (the size of the array, default 1,000,000) and `m` (the number of values to search for, default 4,194,304; it must be a multiple of 64)
-
-<!--- code w kernel=python points=1 --->
-%%bash
-./bs_basic
-<!--- end code --->
-
-* make sure the last line says `OK`
-
-## Step 2: Make it branch-free
-
-* the first step toward vectorization is, surprisingly, a change to the scalar code: make the search for every value execute _the same sequence of instructions_, regardless of the value
-* specifically,
-  1. the number of iterations of the loop must depend only on `n`, not on `x`
-  1. there must be no branches (`if`) inside the loop; instead of `if (cond) p = r;`, write `p = (cond ? r : p);`, which the compiler turns into a conditional select instruction (`csel`), not a branch
-  1. use `gather(a, i)` instead of `a[i]` (for an int `i`, it is the same as `a[i]`)
-* a way to achieve 1 is to maintain the position `p` and the length `len` of the range in which the answer lies, and to halve `len` in each iteration, which is always possible regardless of `x`; the loop runs until `len` becomes 1
-
-#*P Make the binary search branch-free
-
-* <font color="green">modify the code below (now the same as the textbook version) so that it satisfies the three conditions above</font>
-* the result must be exactly the same as that of the textbook version (`p` such that `a[p]` $\leq$ `x` $<$ `a[p+1]`), including the cases where `x < a[0]` (`p = -1`) or `a[n-1]` $\leq$ `x` (`p = n-1`)
-
-<!--- code w kernel=python points=1 --->
-%%writefile bs_nobranch.cc
-<!--- exec-include ./mk_version.py -D VER=1 nb/source/pd11_simd_ilp_problem/include/bs.cc --->
-<!--- end code --->
-
-<!--- md label=ans --->
-_<font color="green">Example answer:</font>_
-<!--- end md --->
-<!--- code w kernel=python label=ans --->
-%%writefile bs_nobranch.cc
-<!--- exec-include ./mk_version.py -D VER=2 nb/source/pd11_simd_ilp_problem/include/bs.cc --->
+%%writefile mm_basic_cuda.cu
+<!--- exec-include ./mk_version.py -D VER=1 nb/source/pd11_mm/include/mm_cuda.cu --->
 <!--- end code --->
 
 <!--- code w kernel=python points=1 --->
 %%bash
 module purge && module load nvidia/25.9 && PATH=/work/gt81/share/env/llvm/bin:$PATH
-clang++ -Wall -O3 -mcpu=neoverse-v2 -msve-vector-bits=128 bs_nobranch.cc bs_main.cc -o bs_nobranch
+nvcc -O3 -arch=sm_90 mm_basic_cuda.cu mm_main_cuda.cu -o mm_basic_cuda
 <!--- end code --->
+
+* unlike the CPU part, use the default sizes rather than $M = N = 1$ and a large $K$; on the GPU, `./mm_basic_cuda 1 1 8192` is much slower per iteration (about 0.010 FMAs/cycle, i.e., about 100 cycles per iteration) than the default sizes (about 0.025 FMAs/cycle), so it does not show the innermost loop of the default sizes
 
 <!--- code w kernel=python points=1 --->
-%%bash
-./bs_nobranch
+%%sub
+./mm_basic_cuda
 <!--- end code --->
 
-* make sure the result is `OK`
-* look at the assembly code and confirm that the loop of a search has no branch other than the one going back to the beginning of the loop
+* you will see only about 0.025 FMAs/cycle, that is, an iteration of the innermost loop takes about 40 cycles (cf. 2 cycles on the CPU)
+* throughout all the experiments, be mindful about kernel launch overhead
+  * the program reports the execution time per call (`us per call`); make sure the kernel launch overhead is negligible compared to it
+  * a single kernel launch overhead is typically a few microseconds, but play safe by overestimating it as 10-100 microseconds
+  * if a single call takes less than a millisecond, consider making it longer
 
-<!--- code w kernel=python points=1 --->
-%%bash
-module purge && module load nvidia/25.9 && PATH=/work/gt81/share/env/llvm/bin:$PATH
-clang++ -Wall -O3 -mcpu=neoverse-v2 -msve-vector-bits=128 -S bs_nobranch.cc
-cat bs_nobranch.s
-<!--- end code --->
+### How to see the assembly code of a kernel
 
-<!--- code w kernel=python --->
-import vis_asm
-vis_asm.vis_asm_file("bs_nobranch.s")
-<!--- end code --->
-
-* you may observe that it is faster than the textbook version (about 2x with the default `n`); in the textbook version, the processor _predicts_ the result of `if (a[r] <= x)` to execute ahead, and the prediction is wrong half of the time (each miss costs a dozen or so cycles); the branch-free version has nothing to predict
-* (with a much larger array, e.g., `./bs_nobranch 10000000`, it may be slower than the textbook version; while a branch is predicted correctly, the processor can start loading the next element before the current one arrives, which the branch-free version cannot do)
-
-## Step 3: SIMD
-
-* now the search for any value executes the same sequence of instructions; this is exactly what SIMD instructions need: we can search for four values with the same instructions, each in one lane of vectors
-* and thanks to the following features of the vector types, the code hardly changes
-  * an arithmetic between a vector and a scalar (e.g., `p + half`) operates on each element
-  * a comparison between vectors (e.g., `gather(a, i) <= x`) gives a vector of the results of the element-wise comparisons (-1 for true and 0 for false)
-  * `c ? u : v` with a vector `c` takes each element from `u` where `c` is true and from `v` where it is false (it becomes a bitwise select instruction, `bsl`, `bit`, or `bif`)
-  * `gather(a, i)` with a vector `i` loads four elements at the positions given by `i`
-
-#*P Vectorize the binary search
-
-* <font color="green">modify the code below (now the same as the textbook version) so that `binsearch` takes a vector of four values (`intv x`) and returns a vector of four results, and `binsearch_many` calls it for four values at a time</font>
-* start from your branch-free version; you should only have to change some types
-* you may assume `m` is a multiple of `L`
-
-<!--- code w kernel=python points=1 --->
-%%writefile bs_simd.cc
-<!--- exec-include ./mk_version.py -D VER=1 nb/source/pd11_simd_ilp_problem/include/bs.cc --->
-<!--- end code --->
-
-<!--- md label=ans --->
-_<font color="green">Example answer:</font>_
-<!--- end md --->
-<!--- code w kernel=python label=ans --->
-%%writefile bs_simd.cc
-<!--- exec-include ./mk_version.py -D VER=3 nb/source/pd11_simd_ilp_problem/include/bs.cc --->
-<!--- end code --->
+* like the CPU, the GPU executes machine instructions; NVIDIA calls them _SASS_
+* the compiler (`nvcc`) first translates CUDA into an intermediate language called PTX, and then `ptxas` translates PTX into SASS; what the GPU actually executes is SASS, so we look at SASS
+* to see SASS, compile the file that has the kernel into a _cubin_ (a GPU binary) and disassemble it with `cuobjdump -sass`
 
 <!--- code w kernel=python points=1 --->
 %%bash
 module purge && module load nvidia/25.9 && PATH=/work/gt81/share/env/llvm/bin:$PATH
-clang++ -Wall -O3 -mcpu=neoverse-v2 -msve-vector-bits=128 bs_simd.cc bs_main.cc -o bs_simd
+nvcc -O3 -arch=sm_90 -cubin mm_basic_cuda.cu -o mm_basic_cuda.cubin
+cuobjdump -sass mm_basic_cuda.cubin
 <!--- end code --->
 
-<!--- code w kernel=python points=1 --->
-%%bash
-./bs_simd
-<!--- end code --->
-
-* make sure the result is `OK`
-* look at the assembly code and find the gather instruction (`ld1w {z1.s}, p0/z, [x0, z0.s, sxtw #2]`, which loads `x0[z0[l]]` (`x0 + 4 * z0[l]`) into lane `l` of `z1`)
-
-<!--- code w kernel=python points=1 --->
-%%bash
-module purge && module load nvidia/25.9 && PATH=/work/gt81/share/env/llvm/bin:$PATH
-clang++ -Wall -O3 -mcpu=neoverse-v2 -msve-vector-bits=128 -S bs_simd.cc
-cat bs_simd.s
-<!--- end code --->
-
-<!--- code w kernel=python --->
-import vis_asm
-vis_asm.vis_asm_file("bs_simd.s")
-<!--- end code --->
-
-* it is faster than the branch-free version, but not 4x faster; why?
-  * in each iteration, a search must wait for the element it loads (`gather`) before computing the next position; the loop is a chain of dependent loads, whose length is $\log_2 n$
-  * the latency of a load is at least several cycles even when the element is in the L1 cache, and tens to hundreds of cycles when it is not (the array is 4MB with the default `n`, larger than the L1 (64KB) and L2 (1MB) caches)
-  * so the loop is limited by the latency of the loads, just as the loops in the previous notebook were limited by the latency of FMAs; SIMD makes each step do four searches, but does not make each step faster
-
-## Step 4: SIMD + ILP
-
-* the remedy is again ILP: perform `G` vector searches (`G` $\times$ 4 values) at the same time, so that the processor can overlap the loads of different searches
-* since the number of iterations depends only on `n`, the `G` searches can share a single loop:
+* how to read SASS
+  * each line is `/*address*/ instruction ;` followed by its binary encoding (`/* 0x... */`), which you can ignore
+  * `R0`, `R1`, ... are registers of a thread (each thread has its own copy); `R18.64` means a pair of registers (`R18`, `R19`) holding a 64-bit value (an address); `RZ` is a register that always reads zero; `P0`, `P1`, ... are predicate (true/false) registers
+  * `LDG.E Rd, desc[...][Ra.64+offset]` loads a 4-byte value from global memory at address `Ra.64+offset` into `Rd` (`desc[...]` can be ignored); `LDG.E.128` loads 16 bytes into four consecutive registers
+  * `FFMA Rd, Ra, Rb, Rc` computes `Rd = Ra * Rb + Rc`
+  * `IMAD`, `IADD3`, `LEA`, `SHF`, ... are integer instructions; most of them here compute addresses; a 64-bit addition takes two of them (e.g., `IADD3` for the lower 32 bits and `IMAD.X` or `IADD3.X` for the upper 32 bits with the carry)
+  * `ISETP` compares integers and sets a predicate; `@!P0 BRA addr` jumps to `addr` if `P0` is false; the innermost loop ends with a branch jumping _backward_ to its beginning
+  * `.reuse` attached to an operand is a hint to reuse it from a small cache, and can be ignored
+* unlike the CPU, a comment inserted with `asm volatile("// ...")` does not survive into SASS, so find the innermost loop by looking for `FFMA`s and the backward branch around them; add `-Xptxas -v` to the `nvcc` command line to see how many registers the kernel uses
+* you will find that the compiler unrolled the innermost loop four times, and the instructions look like this (an excerpt, with comments added)
 
 ```
-p[0:G] = 0
-len = n
-while (len > 1) {
-  half = len / 2
-  for (g = 0; g < G; g++)
-    p[g] = (gather(a, p[g] + half) <= x[g] ? p[g] + half : p[g])
-  len -= half
-}
+LDG.E R21, desc[UR6][R18.64] ;          // B(k,j)
+LDG.E R28, desc[UR6][R24.64] ;          // A(i,k)
+IADD3 R26, P1, R18, R5, RZ ;            // address of B(k+1,j) (lower 32 bits)
+IMAD.X R27, R19, 0x1, R0, P1 ;          //   (upper 32 bits)
+LDG.E R18, desc[UR6][R24.64+0x4] ;      // A(i,k+1)
+FFMA R21, R21, R28, R8 ;                // c = B(k,j) * A(i,k) + c
+LDG.E R8, desc[UR6][R26.64] ;           // B(k+1,j)
+IADD3 R28, P1, R26, R5, RZ ;            // address of B(k+2,j)
+IMAD.X R29, R27, 0x1, R0, P1 ;
+FFMA R8, R8, R18, R21 ;                 // c = B(k+1,j) * A(i,k+1) + c
+LDG.E R21, desc[UR6][R28.64] ;          // B(k+2,j)
+LDG.E R18, desc[UR6][R24.64+0x8] ;      // A(i,k+2)
+FFMA R8, R21, R18, R8 ;                 // c = B(k+2,j) * A(i,k+2) + c
+  ...
 ```
 
-* note that this was easy only because we made the search branch-free; with the textbook version, different searches would finish after different numbers of iterations
+#*P Explain the performance of the GPU baseline
 
-#*P Vectorize and increase ILP
+* <font color="green">measure the cycles per iteration of the innermost loop with `./mm_basic_cuda`, and explain why it takes so many cycles, based on SASS</font>
+* facts you need
+  * a load that hits the L1 cache of an H100 takes more than 20 cycles until its value becomes available (we measured about 23 cycles per iteration of a loop consisting of a load and an addition using its value), much longer than about 4 cycles on Grace
+  * an SM issues the instructions of a thread (more precisely, of a warp) _in order_: it does not execute an instruction until all the instructions before it are issued; when an instruction needs a value that is not available yet (e.g., one being loaded), the warp stops there, and none of the instructions after it are issued until the value arrives
+  * the CPU, in contrast, finds instructions whose inputs are ready from a window of hundreds of instructions and executes them out of order
 
-* <font color="green">modify the code below (now the same as the textbook version; you should start from your SIMD version) so that it searches for `G` vectors at the same time</font>
-* make `G` a constant (e.g., `#define G 8`) so that the compiler can fully unroll the loops over `g` and keep `p[0]`, ..., `p[G-1]` in registers
-* you may assume `m` is a multiple of `G * L`
+<!--- md w points=1 --->
+<font color="green">WRITE YOUR ANSWER HERE (double click on the cell to edit)</font>
+
+* the measured cycles per iteration :
+* explanation :
+
+<!--- end md --->
+
+<!--- md label=ans --->
+_<font color="green">Example answer:</font>_
+
+* `./mm_basic_cuda` shows about 0.025 FMAs/cycle, i.e., about 40 cycles per iteration
+* each `FFMA` comes right after the loads of its operands (`A(i,k)` and `B(k,j)`), and has to wait for them (more than 20 cycles, the L1 hit latency)
+* the loads of the next iteration come _after_ the `FFMA` in the instruction sequence, so they cannot be issued while the `FFMA` is waiting; as a result, the loads of different iterations hardly overlap, and every iteration pays (almost) the whole latency of a load
+* the address calculations (64-bit additions, each of which takes two instructions) and the loop control add a few more cycles
+* on the CPU, the processor issues the loads of later iterations long before the `fmadd` of the current iteration finishes (out-of-order execution), so the loads are not visible at all, and only the chain of `fmadd`s matters
+
+<!--- end md --->
+
+## The goal and how to get there
+
+* the peak performance of an SM is 128 FMAs (on floats) per cycle
+  * an SM has four warp schedulers (one in each of its four sub-partitions), each of which can issue one instruction of a warp per cycle
+  * an `FFMA` instruction of a warp performs 32 FMAs (one for each thread)
+  * so, the peak is 4 (warps) $\times$ 32 (threads) = 128 FMAs/cycle, which is achieved only when every scheduler issues an `FFMA` every cycle
+* can we get there (or somewhere close) just by increasing the number of threads?
+  * a thread block can have at most 1024 threads, so even 1024 threads $\times$ 0.025 FMAs/cycle $\approx$ 25 FMAs/cycle at best (and actually much less, as we will see)
+  * with 256 threads, each thread must achieve 128 / 256 = 0.5 FMAs/cycle, i.e., an FMA every _two_ cycles, which is more than 10 times faster than now
+  * so, as in the CPU part, we first make a single thread faster and then increase the number of threads
+* to make a single thread faster, recall what we learned in Step 1
+  * a load takes more than 20 cycles even if it hits the cache
+  * as the SM issues instructions in order, iterations of "load a; load b; c += a * b" do not overlap
+* the basic strategy is therefore to reorder instructions _by ourselves_, so that a thread first issues many loads of elements of $A$ and $B$, and then many FMAs using them; that is, instead of
+
+```
+for k
+  c += A(i,k) * B(k,j)
+```
+
+we do something like this, which updates a `bM` $\times$ `bN` block of $C$
+
+```
+for k
+  a[0:bM] = A(i:i+bM, k);   // bM loads
+  b[0:bN] = B(k, j:j+bN);   // bN loads
+  c[0:bM][0:bN] += a[0:bM] * b[0:bN];  // bM * bN FMAs, independent of each other
+```
+
+* loads do not depend on each other, so hopefully many of the (`bM` + `bN`) loads are in progress at the same time, and we pay the latency of a load only once for (`bM` $\times$ `bN`) FMAs
+* another concern about the GPU is that a warp can issue at most one instruction per cycle, so the performance is fairly sensitive to the number of instructions other than `FFMA`s
+  * for example, the textbook loop executes at least two load instructions for each `FFMA`
+  * unlike the CPU, an SM cannot issue multiple instructions (e.g., a load and an FMA) of a warp in a single cycle; a scheduler issues a load in a cycle it does not issue an `FFMA`, so the textbook loop can achieve at most 1/3 of the peak, even ignoring all the other factors
+  * the code above has an effect of reducing this overhead, too: it executes (`bM` + `bN`) loads for (`bM` $\times$ `bN`) FMAs
+
+## Step 2: Load first, then compute
+
+#*P Update a block of $C$ at a time
+
+* <font color="green">modify the code below (now the same as the baseline) so that the innermost loop (the loop over `k`) first loads `bM` elements of $A$ and `bN` elements of $B$ into local arrays, and then updates a `bM` $\times$ `bN` block of $C$ kept in a local array</font> 
+* keep using a single thread (`<<<1,1>>>`)
+* make `bM` and `bN` easily-configurable, compile-time constants, so that the compiler can fully unroll the loops over the block and keep the arrays in registers (a local array whose elements are accessed with non-constant indices is put in memory)
+* you may assume $M$ is a multiple of `bM` and $N$ a multiple of `bN`
 
 <!--- code w kernel=python points=1 --->
-%%writefile bs_simd_ilp.cc
-<!--- exec-include ./mk_version.py -D VER=1 nb/source/pd11_simd_ilp_problem/include/bs.cc --->
+%%writefile mm_block_cuda.cu
+<!--- exec-include ./mk_version.py -D VER=1 nb/source/pd11_mm/include/mm_cuda.cu --->
 <!--- end code --->
 
 <!--- md label=ans --->
 _<font color="green">Example answer:</font>_
 <!--- end md --->
 <!--- code w kernel=python label=ans --->
-%%writefile bs_simd_ilp.cc
-<!--- exec-include ./mk_version.py -D VER=4 nb/source/pd11_simd_ilp_problem/include/bs.cc --->
+%%writefile mm_block_cuda.cu
+<!--- exec-include ./mk_version.py -D VER=2 nb/source/pd11_mm/include/mm_cuda.cu --->
 <!--- end code --->
 
 <!--- code w kernel=python points=1 --->
 %%bash
 module purge && module load nvidia/25.9 && PATH=/work/gt81/share/env/llvm/bin:$PATH
-clang++ -Wall -O3 -mcpu=neoverse-v2 -msve-vector-bits=128 bs_simd_ilp.cc bs_main.cc -o bs_simd_ilp
+nvcc -O3 -arch=sm_90 -Xptxas -v mm_block_cuda.cu mm_main_cuda.cu -o mm_block_cuda
 <!--- end code --->
+
+* use sizes with which each element of $A$ and $B$ is used several times in a call (e.g., $M$ = 2 `bM`, $N$ = 2 `bN`), and a call takes at least about a millisecond (`us per call`)
 
 <!--- code w kernel=python points=1 --->
-%%bash
-./bs_simd_ilp
+%%sub
+# set them to the bM and bN you set in the source code
+M=16
+N=16
+./mm_block_cuda ${M} ${N} 2048
+./mm_block_cuda
 <!--- end code --->
 
-* make sure the result is `OK`
-* if you defined `G` with `#ifndef G` ... `#define G 8` ... `#endif` as in the example, you can change it in the command line (`-DG=...`); see how the performance changes with `G`
+* look at SASS and check that the compiler did what we intended
 
 <!--- code w kernel=python points=1 --->
 %%bash
 module purge && module load nvidia/25.9 && PATH=/work/gt81/share/env/llvm/bin:$PATH
-for G in 1 2 4 8 16 32; do
-    clang++ -O3 -mcpu=neoverse-v2 -msve-vector-bits=128 -DG=${G} bs_simd_ilp.cc bs_main.cc -o bs_simd_ilp_${G}
-    echo "G=${G} $(./bs_simd_ilp_${G} | grep cycles/search)"
-done
+nvcc -O3 -arch=sm_90 -cubin mm_block_cuda.cu -o mm_block_cuda.cubin
+cuobjdump -sass mm_block_cuda.cubin
 <!--- end code --->
 
-#*P Summary of the binary search
+* the innermost loop should look like this (an excerpt, with `bM` = `bN` = 8): `bM` + `bN` `LDG`s come first, followed by `bM` $\times$ `bN` `FFMA`s and a backward branch; the block of $C$ is kept in `bM` $\times$ `bN` registers
 
-* <font color="green">make a table of the performance (cycles/search) of all the versions for a few array sizes that fit in different levels of the memory hierarchy, e.g., `n` = 10,000 (40KB, fits in the L1 cache), 1,000,000 (4MB, fits in the L3 cache), and 100,000,000 (400MB, does not fit in any cache), and explain the results</font>
-* for the SIMD + ILP version, use the best `G` you found
+```
+LDG.E R70, desc[UR22][R6.64] ;          // a[0] = A(i,k)
+LDG.E R68, desc[UR22][R4.64] ;          // b[0] = B(k,j)
+LDG.E R66, desc[UR22][R4.64+0x4] ;      // b[1] = B(k,j+1)
+LDG.E R64, desc[UR22][R4.64+0x8] ;      // b[2] = B(k,j+2)
+  ...                                   // (bM + bN = 16 LDGs in total)
+FFMA R73, R68, R70, R73 ;               // c[0][0] += b[0] * a[0]
+FFMA R71, R70.reuse, R66, R71 ;         // c[0][1] += a[0] * b[1]
+FFMA R69, R70.reuse, R64, R69 ;         // c[0][2] += a[0] * b[2]
+  ...                                   // (bM * bN = 64 FFMAs in total)
+@!P0 BRA 0x810 ;                        // back to the beginning of the loop
+```
+
+#*P Examine and explain the performance of the block version
+
+* <font color="green">change `bM` and `bN` and compute the cycles per iteration of the innermost loop (cycles per iteration = `bM` $\times$ `bN` / (FMAs/cycle)); compare it with the cycles you would expect from the number of instructions in the loop</font>
+
+<!--- md w points=1 --->
+<font color="green">WRITE YOUR ANSWER HERE (double click on the cell to edit)</font>
+
+* FMAs/cycle and cycles per iteration :
+* what you would expect from the number of instructions :
+* what limits the performance :
+
+<!--- end md --->
+
+<!--- md label=ans --->
+_<font color="green">Example answer:</font>_
+
+* we measured (`./mm_block_cuda` 2`bM` 2`bN` 2048):
+  | `bM` $\times$ `bN` | loads | FMAs/cycle | cycles per iteration | cycles per load |
+  |---|---|---|---|---|
+  | 2 $\times$ 2 | 4 | 0.062 | 65 | 16 |
+  | 4 $\times$ 4 | 8 | 0.081 | 198 | 25 |
+  | 4 $\times$ 8 | 12 | 0.127 | 252 | 21 |
+  | 8 $\times$ 4 | 12 | 0.106 | 302 | 25 |
+  | 8 $\times$ 8 | 16 | 0.209 | 306 | 19 |
+  | 16 $\times$ 4 | 20 | 0.186 | 344 | 17 |
+* `bM` = `bN` = 8 is about eight times faster than the baseline (about 5 cycles per FMA, compared to 40), but still far from 2 cycles per FMA
+* if the `bM` + `bN` loads were in progress at the same time, an iteration would take the latency of a load (20-30 cycles) plus the time to issue the instructions of the loop (at most one per cycle; about `bM` + `bN` + `bM` $\times$ `bN` plus a few more), e.g., less than 150 cycles for `bM` = `bN` = 8
+* instead, the cycles per iteration grow roughly in proportion to the number of loads (about 20 cycles per load instruction), even though the loads do not depend on each other; a variant with only the 64 `FFMA`s (no loads in the loop) takes about 100 cycles per iteration
+* that is, load instructions of a thread do not overlap as much as we hoped (we have not found out why); in any event, the number of load instructions per FMA limits the performance
+
+<!--- end md --->
+
+## Step 3: Increase the number of threads
+
+* now we increase the number of threads in the block
+* recall that we need at least four warps (128 threads) to use the four warp schedulers of an SM; more warps are likely to help, because a scheduler can issue instructions of other warps while a warp is waiting for loads
+* things to consider:
+  + the mapping between threads and matrix elements 
+    * consecutive threads are grouped into a warp of 32 threads, in the order where `threadIdx.x` changes fastest (thread `(x, y)` is the `x + y * blockDim.x`-th thread)
+    * a load instruction of a warp loads the addresses of all its 32 threads; it is efficient when they are consecutive (or the same), as they fall in a few cache lines (128 bytes each); this is called _coalescing_
+  + the number of threads
+    * an SM has the 65536 32-bit registers, which are divided among the threads of the block; if a thread uses 128 registers, a block can have at most 65536 / 128 = 512 threads; if you launch more, the launch fails with `too many resources requested for launch` (add `-Xptxas -v` to see how many registers a thread uses)
+	* therefore there is a trade off between "a small number of threads each using many registers" vs. "a large number of threads each using small number of registers" (parallelism is not infinite)
+    * a thread can have at most 255 registers
+* given these constraints, there are many choices, which you should explore
+  * the number of threads and the block size (`bM` $\times$ `bN`) of each thread: a larger block means fewer loads per FMA but more registers per thread, hence fewer threads; a smaller block allows more threads
+  * for mapping between threads and elements of $C$, for example, along the columns,
+    * _block mapping_: each thread updates `bN` consecutive columns (thread `x` updates columns `bN * x`, ..., `bN * x + bN - 1`)
+    * _cyclic mapping_: consecutive threads update consecutive columns (thread `x` updates columns `x`, `x + TX`, `x + 2 * TX`, ..., where `TX` is the number of threads in the x direction)
+  * and similarly along the rows; which index (`i` or `j`) to assign to `threadIdx.x` also matters
+
+#*P Increase the number of threads
+
+* <font color="green">modify the code below (now the same as the baseline; you may start from your Step 2 version) so that it uses many threads in a block; try several numbers of threads, block sizes, and mappings, and report what you found</font>
+* use matrices large enough to give every thread work; $M$ and $N$ must be multiples of the number of rows and columns the whole thread block updates at a time (e.g., `./mm_threads_cuda 256 256 512` for 16 $\times$ 16 threads each updating an 8 $\times$ 8 block)
+
+<!--- code w kernel=python points=1 --->
+%%writefile mm_threads_cuda.cu
+<!--- exec-include ./mk_version.py -D VER=1 nb/source/pd11_mm/include/mm_cuda.cu --->
+<!--- end code --->
+
+<!--- md label=ans --->
+_<font color="green">Example answer:</font>_ (16 $\times$ 16 threads, each updating an 8 $\times$ 8 block of $C$ with the cyclic mapping both along rows and columns)
+<!--- end md --->
+<!--- code w kernel=python label=ans --->
+%%writefile mm_threads_cuda.cu
+<!--- exec-include ./mk_version.py -D VER=3 nb/source/pd11_mm/include/mm_cuda.cu --->
+<!--- end code --->
 
 <!--- code w kernel=python points=1 --->
 %%bash
-for n in 10000 1000000 100000000; do
-    for exe in bs_basic bs_nobranch bs_simd bs_simd_ilp; do
-        echo "n=${n} ${exe} $(./${exe} ${n} | grep cycles/search)"
-    done
-done
+module purge && module load nvidia/25.9 && PATH=/work/gt81/share/env/llvm/bin:$PATH
+nvcc -O3 -arch=sm_90 -Xptxas -v mm_threads_cuda.cu mm_main_cuda.cu -o mm_threads_cuda
+<!--- end code --->
+
+<!--- code w kernel=python points=1 --->
+%%sub
+./mm_threads_cuda 256 256 512
 <!--- end code --->
 
 <!--- md w points=1 --->
 <font color="green">WRITE YOUR ANSWER HERE (double click on the cell to edit)</font>
 
-| version | n = 10,000 | n = 1,000,000 | n = 100,000,000 |
-|---------|------------|---------------|-----------------|
-| textbook | | | |
-| branch-free | | | |
-| SIMD | | | |
-| SIMD + ILP (`G` = ) | | | |
+| threads | `bM` $\times$ `bN` | mapping | FMAs/cycle |
+|---------|------------------|---------|------------|
+|         |                  |         |            |
+|         |                  |         |            |
+|         |                  |         |            |
 
-* explanation :
+* what you found :
 
 <!--- end md --->
+
+<!--- md label=ans --->
+_<font color="green">Example answer:</font>_ (16 $\times$ 16 threads, 8 $\times$ 8 blocks, `./mm_threads_cuda 256 256 512`)
+
+* block mapping, `i` assigned to `threadIdx.x`: about 12-13 FMAs/cycle; a load of $A$ by a warp touches 16 different rows (16 cache lines)
+* block mapping, `j` assigned to `threadIdx.x`: about 16-17 FMAs/cycle; a load of $B$ by a warp touches 16 elements 32 bytes apart (four cache lines)
+* cyclic mapping (the example answer): about 25 FMAs/cycle; a load of $B$ by a warp touches 16 consecutive elements (one cache line), and a load of $A$ only two elements
+* all of them are still far from the peak (128); the number of load instructions per FMA (`bM` + `bN` loads for `bM` $\times$ `bN` FMAs) remains the main limit
+
+<!--- end md --->
+
+## Step 4: Challenge
+
+#*P Approach the peak on the GPU
+
+* <font color="green">make the matrix multiply on a single SM as fast as you can; the goal is to get close to the peak (128 FMAs/cycle)</font>
+* keep using a single thread block
+* things you may try
+  * reduce the number of load instructions per FMA; the GPU has a load instruction that loads 16 bytes (four floats) at once (`LDG.E.128`), which CUDA generates for a load of type `float4` (e.g., `float4 x = *(float4 *)&A(i,k);`; the address must be a multiple of 16 bytes); to use it for $A$, load four consecutive elements of a row (`A(i,k:k+4)`) and advance `k` by four, as `mm_fast_cxx.cc` did on the CPU
+  * the shared memory, which threads of a block can share and load from with lower latency
+  * the number of threads, the shape of the block of $C$ each thread updates, and the way threads are mapped to elements of $C$
+
+<!--- code w kernel=python points=1 --->
+%%writefile mm_fast_cuda.cu
+<!--- exec-include ./mk_version.py -D VER=1 nb/source/pd11_mm/include/mm_cuda.cu --->
+<!--- end code --->
+
+<!--- code w kernel=python points=1 --->
+%%bash
+module purge && module load nvidia/25.9 && PATH=/work/gt81/share/env/llvm/bin:$PATH
+nvcc -O3 -arch=sm_90 -Xptxas -v mm_fast_cuda.cu mm_main_cuda.cu -o mm_fast_cuda
+<!--- end code --->
+
+<!--- code w kernel=python points=1 --->
+%%sub
+./mm_fast_cuda 256 256 512
+<!--- end code --->
+
+<!--- md w points=1 --->
+<font color="green">WRITE YOUR ANSWER HERE (double click on the cell to edit)</font>
+
+* what you did :
+* FMAs/cycle :
+
+<!--- end md --->
+
+# To explore more
+
+- this notebook is focused on single-core/SM performance using FMA
+- other things to explore include
+  - multi-core/SM performance
+    - on the CPU, run different parts of $C$ on different cores (e.g., with OpenMP); Grace has 72 cores, so the peak of a whole chip is 72 $\times$ 16 = 1152 FMAs/cycle
+    - on the GPU, launch many thread blocks (a grid), which run on different SMs; an H100 of Grace Hopper has 132 SMs (the `lecture-mig` slice has 32)
+  - larger matrices, which do not fit in the caches; to keep the cores and SMs busy, a thread (or a thread block) must reuse the elements it brought into the cache (or the shared memory) as many times as possible (_cache blocking_), which is the topic of a later lecture
+  - special instructions for matrix-matrix multiplication (...)
+    - Grace has instructions that multiply small matrices of 16-bit floating point numbers (e.g., `bfmmla`, which performs 16 multiply-adds per instruction, four times as many as `fmla`)
+    - H100 has _tensor cores_, which multiply small matrices (e.g., 16 $\times$ 16) of 16-bit or 8-bit numbers in a few instructions issued by a whole warp; their peak is about 16 times as high as that of the FMAs (on floats) we used
+  - the libraries that do all of this for you (e.g., OpenBLAS on the CPU, cuBLAS on the GPU); they show how close to the peak a matrix multiply can get
+  
+  

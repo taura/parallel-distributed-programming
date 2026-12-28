@@ -54,25 +54,43 @@ General questions about parallel programming are welcome; answer them fully.
 - Compiling: the compile cells start with
   `module purge && module load nvidia/25.9 && PATH=/work/gt81/share/env/llvm/bin:$PATH`;
   dropping it leaves `clang++` not found.
-- The notebook has two parts, each done step by step; in each step the student
+- The notebook has two parts (CPU and GPU), each done step by step; in each step the student
   modifies the code of the previous step (the given cell starts as a copy of the
   baseline).
   - Part 1, matrix multiply `C += A * B` on small matrices (default M = N = 32,
-    K = 192, all in the L1 cache): `mm.h` (matrix type, `floatv`, `A(i,j)`,
-    `A.V(i,j)`), `mm_main.cc` (main, cycle counter, check), and one file with
-    `gemm`: Step 1 `mm_basic.cc` (baseline; cycles per iteration of the
-    innermost loop), Step 2 `mm_simd.cc` (vectorize the `j` loop; exactly 4x the
-    baseline), Step 3 `mm_ilp.cc` (`bM` x `bN` block of C at a time, several shapes;
-    stays around 8 FMAs/cycle), Step 4 llvm-mca on the innermost loop of `mm_ilp.s`
-    (why it stops there), Step 5 `mm_fast.cc` (challenge, deliberately little
+    K = 192, all in the L1 cache): `mm_cxx.h` (matrix type, `floatv`, `A(i,j)`,
+    `A.V(i,j)`), `mm_main_cxx.cc` (main, cycle counter, check), and one file with
+    `gemm`: Step 1 `mm_basic_cxx.cc` (baseline; cycles per iteration of the
+    innermost loop), Step 2 `mm_simd_cxx.cc` (vectorize the `j` loop; exactly 4x the
+    baseline), Step 3 `mm_ilp_cxx.cc` (`bM` x `bN` block of C at a time, several shapes;
+    stays around 8 FMAs/cycle), Step 4 llvm-mca on the innermost loop of `mm_ilp_cxx.s`
+    (why it stops there), Step 5 `mm_fast_cxx.cc` (challenge, deliberately little
     guidance; the example answer loads four elements of A with one vector load and
     uses `fmla ... v.s[dk]`).
-  - Part 2, binary search for many values: `bs.h` (`intv`, `V(x[i])`,
-    `gather(a, i)` for scalar and vector `i`), `bs_main.cc` (main, timing, check),
-    and one file with `binsearch_many`: `bs_basic.cc` (textbook), `bs_nobranch.cc`
-    (fixed number of iterations depending only on `n`, `?:` instead of `if`,
-    `gather` instead of `a[i]`), `bs_simd.cc` (the same code with `intv`),
-    `bs_simd_ilp.cc` (`G` vectors at a time sharing one loop).
+  - Part 2, the same matrix multiply on a single SM of the GPU (CUDA, one thread block):
+    `mm_cuda.h` (same matrix type, `A(i,j)` is `__host__ __device__`, plain `malloc`
+    works on Grace Hopper), `mm_main_cuda.cu` (main; FMAs per GPU cycle = elapsed time
+    x GPU clock; default 1e8 FMAs; both mains print `us per call`, which must be
+    well above the launch overhead of a few us; generated from `include/mm_main.cc`
+    with `mk_version.py -D GPU=1`, the CPU one with `-D GPU=0`), and one file with `gemm_kernel` + host `gemm` that
+    launches it: Step 1 `mm_basic_cuda.cu` (textbook, `<<<1,1>>>`; about 0.025 FMAs/cycle,
+    about 40 cycles per iteration (do NOT use `1 1 8192` on the GPU: it gives 0.010, about 100 cycles/iteration, for a reason not established; even `1 1 1024` and managed memory (0.014) stay slow): L1 hit latency about 30 cycles and in-order issue, so the
+    loads of the next iteration wait behind the `FFMA`), Step 2 `mm_block_cuda.cu`
+    (8 x 8 block of C per thread, load `a[8]`, `b[8]` first, then 64 FFMAs; 1 thread
+    about 0.21 FMAs/cycle (`./mm_block_cuda 16 16 2048`); SASS has 16 `LDG` then 64 `FFMA` as intended, but cycles per iteration grow about 20 per load
+    (2x2 65, 4x4 198, 8x8 306, 16x4 344 cycles); FFMAs alone about 100; the student varies `bM`, `bN`),
+    Step 3 `mm_threads_cuda.cu` (many threads; open-ended: number of threads vs block
+    size, block mapping (a thread owns `bN` consecutive columns) vs cyclic mapping
+    (consecutive threads own consecutive columns), which index goes to `threadIdx.x`;
+    `threadIdx.x` changes fastest in a warp; a thread using about 128 of the 65536
+    registers limits a block to 512 threads, more fail with "too many resources
+    requested for launch"; example answer 16 x 16 threads, 8 x 8, cyclic in both),
+    Step 4 `mm_fast_cuda.cu` (challenge; hints: `float4` loads (`LDG.E.128`, `A(i,k:k+4)` with `k` step 4), shared memory). Peak 128 FMAs/cycle per SM.
+  - SASS: `nvcc -O3 -arch=sm_90 -cubin x.cu -o x.cubin; cuobjdump -sass x.cubin`;
+    `-Xptxas -v` shows registers and spills. `asm volatile("// ...")` markers do not
+    survive into SASS (and `#` comments are PTX syntax errors); find the loop by the
+    `FFMA`s and the backward `BRA`. ncu does not work on the MIG slice.
+  - GPU runs need `%%sub` after `%load_ext miyabi`.
 - The folder also has a second notebook, `pd11_matrix_insn` (matrix instructions):
   - Part 1, Grace `bfmmla` (bf16 2x4 times 4x2 added to a float 2x2, 16 multiply-adds per
     instruction; NEON intrinsic `vbfmmlaq_f32(z, x, y)`; `y` holds the 4x2 matrix COLUMN by
@@ -100,26 +118,25 @@ General questions about parallel programming are welcome; answer them fully.
     6.7 (53), blocks 2x2 12.7, 2x4 16, 4x4 22-25 (238 registers), 4x8 slightly spills,
     8x8 spills heavily (8 TFLOPS), cuBLAS 146-185 (1150-1460; varies between runs). Tensor core results have
     relative errors about 1e-5 (still `OK`, threshold 1e-4).
-- Building needs both `.cc` files (`clang++ ... mm_simd.cc mm_main.cc -o mm_simd`);
-  "undefined reference to `main`" or to `gemm`/`binsearch_many` means one is missing.
+- Building needs both files (`clang++ ... mm_simd_cxx.cc mm_main_cxx.cc -o mm_simd_cxx`,
+  `nvcc -O3 -arch=sm_90 mm_block_cuda.cu mm_main_cuda.cu -o mm_block_cuda`);
+  "undefined reference to `main`" or to `gemm` means one is missing.
   The baseline matrix multiply is compiled with `-fno-vectorize` on purpose (otherwise
   clang vectorizes the dot product with SVE `fadda`, an ordered reduction).
-  All binary search builds need `-msve-vector-bits=128` (the cast to `svint32_t`
-  in `gather` is an error without it).
-- Running: the measurements are short single-thread runs with `%%bash` on the login
-  node, on purpose. `mm_xxx M N K` and `bs_xxx n m` take optional sizes; `m` must be
-  a multiple of 64. Each program prints `OK` or `NG`; with `NG`, the code is wrong
+- Running: the CPU measurements are short single-thread runs with `%%bash` on the login
+  node, on purpose; the GPU runs use `%%sub`. `mm_xxx M N K` take optional sizes.
+  Each program prints `OK` or `NG`; with `NG`, the code is wrong
   (often a wrong assumption on sizes: M must be a multiple of `bM`, N of `bN * L`,
-  K of `L` for `mm_fast`).
-- Output: `FMAs/cycle` (matrix multiply) and `cycles/search` (binary search) are
-  measured with the hardware cycle counter (`perf_event_open`). The peak of a core is
+  K of `L` for `mm_fast_cxx`).
+- Output: `FMAs/cycle` is measured with the hardware cycle counter
+  (`perf_event_open`) on the CPU, and as `FMAs/cycle (GPU)` (SM cycles) on the GPU. The peak of a core is
   16 FMAs/cycle (four `fmla` on four floats).
 - Typical results on Grace (clang 24):
-  - baseline about 0.67 FMAs/cycle (0.5 with `./mm_basic 1 1 8192`): the chain goes
+  - baseline about 0.67 FMAs/cycle (0.5 with `./mm_basic_cxx 1 1 8192`): the chain goes
     through the addend of `fmadd`, whose forwarding latency is 2 cycles (not the 4 of
     the multiplicand seen in pd08_ilp); with the default sizes consecutive
     innermost loops overlap a little;
-  - SIMD about 2.6 (2.0 with `./mm_simd 1 4 8192`, exactly 4x the baseline: still 2
+  - SIMD about 2.6 (2.0 with `./mm_simd_cxx 1 4 8192`, exactly 4x the baseline: still 2
     cycles per iteration, now 4 FMAs per iteration);
   - Step 3 blocks (`bM x bN`, FMAs/cycle): 16x1 6.5, 8x1 6.5, 4x2 7.1, 8x2 7.4, 2x4 8.3,
     4x4 9.0, 2x8 10.5. With `bN = 1`, 16 scalar loads of A plus one vector load of B
@@ -128,23 +145,15 @@ General questions about parallel programming are welcome; answer them fully.
     them; 8x2: 35 instructions per iteration (16 `fmla`, 7 `ld1r` + 1 `ldr`, 1 `ldp q`
     of B, 2 `ldp x` reloading matrix fields, 8 others), llvm-mca 9.2 cycles/iteration
     (V units 5.75 each, uOps/cycle 5.8 of dispatch width 6), measured 8.7;
-  - `mm_fast` with 8 x 2 about 15 FMAs/cycle; 8 x 3 or larger needs more than 32
+  - `mm_fast_cxx` with 8 x 2 about 15 FMAs/cycle; 8 x 3 or larger needs more than 32
     vector registers and drops sharply.
-  - binary search, n = 1,000,000 (default): textbook about 440 cycles/search,
-    branch-free about 210 (no branch mispredictions), SIMD about 145, SIMD + ILP
-    (`G` = 8-32) about 50. For n = 100,000,000 the branch-free version is slower than
-    the textbook one (a correctly predicted branch lets the textbook version start the
-    next load early), and SIMD + ILP is about 5x faster than the textbook version.
-- A correct branch-free search: `p = 0, len = n; while (len > 1) { half = len / 2;
-  p = (a[p + half] <= x ? p + half : p); len -= half; }` then
-  `p = (a[p] <= x ? p : p - 1)`. Do not give this to the student; use it to check
-  their reasoning. Off-by-one errors at `x < a[0]` (must give -1) and
-  `x >= a[n-1]` (must give n-1) are the usual bugs.
-- Vector `?:` with a vector condition works in C++ with clang (element-wise select);
-  comparisons of vectors give -1 (true) / 0 (false) per element. `intv{}` is a vector
-  of zeros; `p + half` with an int `half` adds it to every element.
-- llvm-mca: the student pastes the innermost loop into `mm_ilp_loop.s` (Step 4) /
-  `mm_fast_loop.s` (Step 5) between the `LLVM-MCA-BEGIN`/`END` markers. It needs
+- Typical results on the GPU (MIG 2g.24gb slice of a GH200, one SM, about 2 GHz):
+  baseline 1 thread 0.025 FMAs/cycle; 8 x 8 block 1 thread about 0.21;
+  256 threads (16 x 16, 8 x 8, `256 256 512`): cyclic 25, block j->x 16.5, block i->x 12-13;
+  `float4` + block mapping 29-31; earlier: `float4` + interleaved about 44, shared memory
+  128 x 128 tile about 66.
+- llvm-mca: the student pastes the innermost loop into `mm_ilp_cxx_loop.s` (Step 4) /
+  `mm_fast_cxx_loop.s` (Step 5) between the `LLVM-MCA-BEGIN`/`END` markers. It needs
   `-mcpu=neoverse-v2` (otherwise it models another processor). `V2UnitV0`-`V3` are
   the SIMD units, `V2UnitL01` (two) and `V2UnitL2` the load units. llvm-mca's
   predictions are close to the measurements for these loops.

@@ -5,7 +5,8 @@
 # What's new (in the newest-first order)
 
 * <font color=blue>(Posted: Dec. 28 2026)</font> Plan of Dec 28
-  - exercise on optimizing matrix-matrix multiply
+  - [optimizing matrix-matrix multiply](slides/mm.pdf)
+  - `pd11_mm` and team discussion
 
 * <font color=blue>(Posted: Dec. 28 2026)</font> Plans ahead
   - we will have lectures Dec 28, Jan 4, and Jan 11
