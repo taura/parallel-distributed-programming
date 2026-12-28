@@ -15,6 +15,7 @@
   - I intended to make Jan 11 another presentation session in a format similar to before, but I just realized it's holiday, so I will cancel it
   - moving it to Jan 4 (next week) is too inhumane, so we won't have another presentation session
 * <font color=blue>(Posted: Dec. 28 2026)</font> Final report (heads up)
+	- it will be due near the end of January
 	- details will be announced soon (hopefully during the non-existent winter holidays)
 
 * <font color=blue>(Posted: Dec. 21 2026)</font> Plan for Dec. 21
