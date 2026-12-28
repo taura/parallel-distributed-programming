@@ -4,6 +4,19 @@
 
 # What's new (in the newest-first order)
 
+* <font color=blue>(Posted: Dec. 28 2026)</font> Plan of Dec 28
+  - exercise on optimizing matrix-matrix multiply
+
+* <font color=blue>(Posted: Dec. 28 2026)</font> Plans ahead
+  - we will have lectures Dec 28, Jan 4, and Jan 11
+  - the formal last day of this course is Jan 18, but I have to cancel it due to my conflicting schedule m(_ _)m, so our last day is Jan 11
+	- thus we cannot cancel Dec 28 or Jan 4 (I know it is insane)
+  - Jan 11 is another presentation session in a format similar to before
+    - presentation slides are due Jan 9
+* <font color=blue>(Posted: Dec. 28 2026)</font> Final report (heads up)
+  - you can update your code and presentations after Jan 11, until Jan 26 and they become your final report
+	- details will be announced soon (hopefully during the non-existent winter holidays)
+
 * <font color=blue>(Posted: Dec. 21 2026)</font> Plan for Dec. 21
   - [memory](slides/memory.pdf)
   - `pd12_mem` and team discussion
