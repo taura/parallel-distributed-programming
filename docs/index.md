@@ -4,10 +4,11 @@
 
 # What's new (in the newest-first order)
 
+* <font color=blue>(Posted: Dec. 28 2026)</font> Final report (heads up)
+	- check [this page](html/credit2026.html) and keep watching it
 * <font color=blue>(Posted: Dec. 28 2026)</font> Plan of Dec 28
   - [optimizing matrix-matrix multiply](slides/mm.pdf)
   - `pd11_mm` and team discussion
-
 * <font color=blue>(Posted: Dec. 28 2026)</font> Plans ahead
   - we will have lectures Dec 28, Jan 4 <strike>, and Jan 11</strike> (no way because it's a holiday)
   - the last day of this course is Jan 18, but I have to cancel it due to my conflicting schedule m(_ _)m and Jan 11 is a holiday, so our last day is Jan 4
