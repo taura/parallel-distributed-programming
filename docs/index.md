@@ -10,9 +10,9 @@
 
 * <font color=blue>(Posted: Dec. 28 2026)</font> Plans ahead
   - we will have lectures Dec 28, Jan 4 <strike>, and Jan 11</strike> (no way because it's a holiday)
-  - the last day of this course is Jan 18, but I have to cancel it due to my conflicting schedule m(_ _)m, so our last day is Jan 11
-	- thus we cannot cancel Dec 28 or Jan 4 (I know it is insane)
-  - I intended to make Jan 11 another presentation session in a format similar to before, but I just realized it's holiday, so I will cancel it
+  - the last day of this course is Jan 18, but I have to cancel it due to my conflicting schedule m(_ _)m and Jan 11 is a holiday, so our last day is Jan 4
+	- thus we cannot cancel Dec 28 or Jan 4 (I know it is insane in its own right)
+  - I intended to make Jan 11 another presentation session in a format similar to before, but I just realized it's holiday
   - moving it to Jan 4 (next week) is too inhumane, so we won't have another presentation session
 * <font color=blue>(Posted: Dec. 28 2026)</font> Final report (heads up)
 	- it will be due near the end of January
